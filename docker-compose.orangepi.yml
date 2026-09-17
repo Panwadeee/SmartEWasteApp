@@ -1,0 +1,51 @@
+# =========================================================================
+# 🍊 Docker Compose สำหรับ Deploy บนบอร์ด Orange Pi (ควบคุม RAM รวม < 1GB)
+# =========================================================================
+services:
+  backend:
+    build:
+      context: ../SmartEWaste-Backend
+      dockerfile: Dockerfile
+    container_name: ewaste_backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../SmartEWaste-Backend/uploads:/app/uploads
+      - ../SmartEWaste-Backend/models:/app/models
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PORT=8000
+      - OMP_NUM_THREADS=2
+      - MKL_NUM_THREADS=2
+      - OPENBLAS_NUM_THREADS=2
+    # ⚡ จำกัด RAM ไม่เกิน 650MB สำหรับ AI Inference
+    mem_limit: 650m
+    mem_reservation: 350m
+    cpus: 2.0
+    deploy:
+      resources:
+        limits:
+          memory: 650M
+          cpus: '2.0'
+        reservations:
+          memory: 350M
+    restart: always
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.prod  # ใช้ Nginx Static Server (กิน RAM แค่ ~15MB)
+    container_name: ewaste_frontend
+    ports:
+      - "80:80"                    # เปิดพอร์ต 80 สำหรับเข้าผ่าน Browser
+    # ⚡ จำกัด RAM สูงสุด 80MB สำหรับ Nginx
+    mem_limit: 80m
+    cpus: 0.5
+    deploy:
+      resources:
+        limits:
+          memory: 80M
+          cpus: '0.5'
+    depends_on:
+      - backend
+    restart: always
