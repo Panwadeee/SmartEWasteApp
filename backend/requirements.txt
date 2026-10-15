@@ -3,15 +3,8 @@ Flask>=3.0.0
 Flask-Cors>=4.0.0
 flask-sock>=0.7.0
 gunicorn>=22.0.0
-gevent>=24.2.1
-gevent-websocket>=0.10.1
 
-# AI & Lightweight Inference (ONNX / YOLO)
+# AI Inference (YOLO)
 ultralytics>=8.2.0
-onnx>=1.14.0
-onnxruntime>=1.15.0
 Pillow>=10.0.0
 numpy>=1.24.0
-
-# Network & Utilities
-requests>=2.31.0

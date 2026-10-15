@@ -3,25 +3,18 @@
   "main": "expo-router/entry",
   "version": "1.0.0",
   "dependencies": {
-    "@expo/ui": "~57.0.4",
     "@react-native-async-storage/async-storage": "2.2.0",
     "axios": "^1.18.1",
     "expo": "~57.0.4",
     "expo-camera": "~57.0.3",
     "expo-constants": "~57.0.3",
-    "expo-device": "~57.0.0",
     "expo-font": "~57.0.0",
-    "expo-glass-effect": "~57.0.0",
     "expo-image": "~57.0.0",
-    "expo-image-picker": "~57.0.2",
     "expo-linking": "~57.0.2",
     "expo-router": "~57.0.4",
     "expo-speech": "~57.0.1",
     "expo-splash-screen": "~57.0.2",
-    "expo-status-bar": "~57.0.0",
-    "expo-symbols": "~57.0.0",
     "expo-system-ui": "~57.0.0",
-    "expo-web-browser": "~57.0.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.86.0",
@@ -38,14 +31,13 @@
   },
   "scripts": {
     "start": "expo start",
-    "reset-project": "node ./scripts/reset-project.js",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "docker:up": "docker compose up --build",
-    "docker:down": "docker compose down",
-    "docker:logs": "docker compose logs -f"
+    "docker:up": "docker compose -f ../docker-compose.yml up --build",
+    "docker:down": "docker compose -f ../docker-compose.yml down",
+    "docker:logs": "docker compose -f ../docker-compose.yml logs -f"
   },
   "private": true
 }

@@ -39,11 +39,16 @@ yarn-error.*
 /backend/uploads/*
 !/backend/uploads/.gitkeep
 
+# python cache
+__pycache__/
+*.pyc
+.venv/
+
 # typescript
 *.tsbuildinfo
 
 example
 
 # generated native folders
-/ios
-/android
+/frontend/ios
+/frontend/android

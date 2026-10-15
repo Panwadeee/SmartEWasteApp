@@ -29,11 +29,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 # 7. คัดลอกโค้ดและโมเดลทั้งหมดเข้ามา
 COPY . .
 
-# 8. สร้างโฟลเดอร์ uploads
-RUN mkdir -p uploads
-
-# 9. เปิดพอร์ต 8000 (HTTP & WebSocket)
+# 8. เปิดพอร์ต 8000 (HTTP & WebSocket)
 EXPOSE 8000
 
-# 10. รัน Gunicorn ด้วย 1 Worker + 4 Threads
+# 9. รัน Gunicorn ด้วย 1 Worker + 4 Threads
 CMD ["gunicorn", "--worker-class", "gthread", "--bind", "0.0.0.0:8000", "--workers", "1", "--threads", "4", "--timeout", "120", "app:app"]

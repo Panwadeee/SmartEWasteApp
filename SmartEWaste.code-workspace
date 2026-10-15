@@ -5,8 +5,12 @@
 			"path": "."
 		},
 		{
-			"name": "SmartEWaste-Backend",
-			"path": "../Users/Admin/OneDrive/Desktop/SmartEWaste-Backend"
+			"name": "frontend",
+			"path": "frontend"
+		},
+		{
+			"name": "backend",
+			"path": "backend"
 		}
 	],
 	"settings": {}

@@ -1,88 +1,56 @@
 # SmartEWasteApp
 
-## รัน Frontend และ Backend พร้อมกัน
+```
+SmartEWasteApp/
+├── frontend/   แอป Expo (React Native) — สแกนขยะด้วยกล้อง
+├── backend/    Flask + YOLO — รับรูปและจำแนกขยะ
+├── docker-compose.yml           รันทั้งคู่บนเครื่องพัฒนา
+└── docker-compose.orangepi.yml  deploy บน Orange Pi
+```
 
-โปรเจกต์นี้ยังคงแยก runtime เป็น Expo กับ Flask เพราะ Python/โมเดล YOLO ไม่สามารถรันอยู่ใน Expo ได้โดยตรง แต่สั่งรันทั้งคู่จากโฟลเดอร์นี้ได้ด้วย Docker Compose
+## รันด้วย Docker (ทั้ง frontend และ backend)
 
 1. ติดตั้ง Docker Desktop และตรวจสอบว่า Docker ทำงานอยู่
-2. รันจาก `c:\SmartEWasteApp`
+2. รันจาก root ของโปรเจกต์
 
    ```bash
-   npm run docker:up
+   docker compose up --build
    ```
 
 3. เปิด Expo Web ที่ `http://localhost:8081` หรือใช้ Expo Go ตาม URL/QR ที่แสดง
 
-คำสั่งที่ใช้บ่อย:
+คำสั่งที่ใช้บ่อย: `docker compose down`, `docker compose logs -f`
+
+## รันแยกบนเครื่อง (ไม่ใช้ Docker)
+
+### Backend
+
+```powershell
+cd backend
+python -m venv .venv
+.venv\Scripts\activate
+pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements.txt
+python app.py
+```
+
+ตรวจสอบที่ `http://localhost:8000/health` ต้องได้ `"model_loaded": true`
+โมเดลอยู่ที่ `backend/models/best.pt` (เปลี่ยนได้ด้วย env `MODEL_PATH`)
+
+### Frontend
 
 ```bash
-npm run docker:down
-npm run docker:logs
+cd frontend
+npm install
+npx expo start
 ```
 
 ### ตั้งค่า URL สำหรับมือถือจริง
 
-สร้างไฟล์ `.env.local` ที่ root โดยใช้ IP ของคอมพิวเตอร์ในวง LAN เดียวกับมือถือ:
+สร้างไฟล์ `frontend/.env.local` โดยใช้ IP ของคอมพิวเตอร์ในวง LAN เดียวกับมือถือ:
 
 ```env
 EXPO_PUBLIC_API_URL=http://192.168.1.100:8000
 ```
 
-Expo จะฝังค่า `EXPO_PUBLIC_*` ลงใน bundle ดังนั้นห้ามใส่ LINE token หรือ secret ในตัวแปรชื่อนี้
-
-## Expo development
-
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
-
-## Get started
-
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
-```
-
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
-
-### Other setup steps
-
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Expo จะฝังค่า `EXPO_PUBLIC_*` ลงใน bundle ดังนั้นห้ามใส่ token หรือ secret ในตัวแปรชื่อนี้

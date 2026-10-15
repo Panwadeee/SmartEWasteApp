@@ -4,14 +4,13 @@
 services:
   backend:
     build:
-      context: ../SmartEWaste-Backend
+      context: ./backend
       dockerfile: Dockerfile
     container_name: ewaste_backend
     ports:
       - "8000:8000"
     volumes:
-      - ../SmartEWaste-Backend/uploads:/app/uploads
-      - ../SmartEWaste-Backend/models:/app/models
+      - ./backend/models:/app/models
     environment:
       - PYTHONUNBUFFERED=1
       - PORT=8000
@@ -33,7 +32,7 @@ services:
 
   frontend:
     build:
-      context: .
+      context: ./frontend
       dockerfile: Dockerfile.prod  # ใช้ Nginx Static Server (กิน RAM แค่ ~15MB)
     container_name: ewaste_frontend
     ports:

@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import { CameraType, CameraView, useCameraPermissions } from 'expo-camera';
-import { Stack, useRouter } from 'expo-router';
+import { Stack } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -17,6 +17,11 @@ import {
 } from 'react-native';
 
 const STORAGE_KEY = '@ewaste_history_logs';
+
+// 🛡️ เงื่อนไขกันการบันทึกซ้ำ
+const MIN_SAVE_CONFIDENCE = 50; // % ความมั่นใจขั้นต่ำที่จะนับว่าเจอจริง
+const STABLE_FRAMES = 2; // ต้องเจอชนิดเดิมติดกันกี่เฟรมถึงจะบันทึก
+const RESAVE_COOLDOWN_MS = 30000; // ชนิดเดิมต้องหายจากกล้องนานเท่านี้ก่อนจะบันทึกใหม่ได้
 
 interface DetectedBox {
   class_name: string;
@@ -43,11 +48,9 @@ interface HistoryItem {
 }
 
 export default function ScanScreen() {
-  const router = useRouter();
   const [permission, requestPermission] = useCameraPermissions();
-  const [facing, setFacing] = useState<CameraType>('back');
+  const facing: CameraType = 'back';
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
-  const [scanCount, setScanCount] = useState<number>(0);
 
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [dropOffLocation, setDropOffLocation] = useState<DropOffLocation | null>(null);
@@ -61,8 +64,11 @@ export default function ScanScreen() {
 
   const cameraRef = useRef<any>(null);
   const isProcessingRef = useRef<boolean>(false);
-  const lastDetectedItemRef = useRef<string | null>(null);
-  
+  // ชิ้นที่กำลังรอยืนยัน (ต้องเห็นชนิดเดิมติดกันครบ STABLE_FRAMES เฟรม)
+  const candidateRef = useRef<{ name: string; count: number } | null>(null);
+  // เวลาล่าสุดที่เห็นชิ้นที่บันทึกไปแล้ว แยกตามชนิด — ใช้กันบันทึกซ้ำ
+  const lastSeenSavedRef = useRef<Record<string, number>>({});
+
   // ⏱️ ตัวแปรควบคุมเวลาหน่วง (Cooldown) ป้องกันการส่งซ้ำติดๆ กัน
   const cooldownTimerRef = useRef<number>(0);
 
@@ -79,7 +85,6 @@ export default function ScanScreen() {
   };
 
   const getApiUrl = () => `${getApiBaseUrl()}/predict`;
-  const getSaveApiUrl = () => `${getApiBaseUrl()}/save-trash`;
 
   // 🔄 ระบบ Auto-Detection Loop
   useEffect(() => {
@@ -88,7 +93,7 @@ export default function ScanScreen() {
 
     const runLoop = async () => {
       while (!isCancelled) {
-        // เช็คเงื่อนไข Cooldown (เว้นระยะ 4 วินาทีหลังตรวจพบ เพื่อความเสถียรและไม่ให้ยิง Line ถี่เกินไป)
+        // เช็คเงื่อนไข Cooldown (เว้นระยะ 4 วินาทีหลังตรวจพบ ให้ผู้ใช้อ่านผลก่อนสแกนต่อ)
         const now = Date.now();
         if (!isProcessingRef.current && cameraRef.current && now > cooldownTimerRef.current) {
           try {
@@ -130,7 +135,7 @@ export default function ScanScreen() {
     }
   };
 
-  const triggerAutoSave = async (itemName: string, itemType: string, timeRecord: string, confidenceVal: string) => {
+  const saveToHistory = (itemName: string, itemType: string, timeRecord: string) => {
     const newEntry: HistoryItem = {
       id: Date.now().toString(),
       name: itemName,
@@ -143,21 +148,6 @@ export default function ScanScreen() {
       saveHistoryToStorage(updatedHistory);
       return updatedHistory;
     });
-
-    try {
-      const formData = new URLSearchParams();
-      formData.append('class_name', itemName);
-      formData.append('type', itemType);
-      formData.append('confidence', confidenceVal);
-
-      await axios.post(getSaveApiUrl(), formData.toString(), {
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        timeout: 5000,
-      });
-      console.log('🚀 ส่งข้อมูลเข้า LINE Bot สำเร็จ!');
-    } catch (error) {
-      console.log('Error sending to LINE bot:', error);
-    }
   };
 
   const handleClearHistory = async () => {
@@ -239,8 +229,6 @@ export default function ScanScreen() {
         responseData = res.data;
       }
 
-      setScanCount((prev) => prev + 1);
-
       if (responseData && responseData.success) {
         const results: DetectedBox[] = responseData.results || [];
         setImageSize({
@@ -256,12 +244,29 @@ export default function ScanScreen() {
           const guide = getDropOffGuide(topResult.class_name);
           setDropOffLocation(guide);
 
-          // 🛡️ ป้องกันการส่งซ้ำ: เช็คว่าเจอชิ้นเดิมซ้ำติดกันหรือไม่ หรืออยู่ในช่วง Cooldown
-          if (lastDetectedItemRef.current !== topResult.class_name) {
-            lastDetectedItemRef.current = topResult.class_name;
+          // 🛡️ ป้องกันการส่งซ้ำ
+          const name = topResult.class_name;
+          const nowMs = Date.now();
+          const isConfident = topResult.confidence >= MIN_SAVE_CONFIDENCE;
 
-            // ตั้งเวลา Cooldown 4 วินาที ไม่ให้จับและส่ง LINE ซ้ำกับชิ้นเดิมทันที
-            cooldownTimerRef.current = Date.now() + 4000;
+          const candidate = candidateRef.current;
+          candidateRef.current = !isConfident
+            ? null
+            : candidate?.name === name
+              ? { name, count: candidate.count + 1 }
+              : { name, count: 1 };
+
+          const lastSeen = lastSeenSavedRef.current[name];
+          const recentlySaved = lastSeen !== undefined && nowMs - lastSeen < RESAVE_COOLDOWN_MS;
+          // ถ้าชิ้นที่บันทึกแล้วยังอยู่หน้ากล้อง ให้ต่ออายุไปเรื่อย ๆ จะได้ไม่ส่งซ้ำ
+          if (isConfident && recentlySaved) lastSeenSavedRef.current[name] = nowMs;
+
+          const isStable = (candidateRef.current?.count ?? 0) >= STABLE_FRAMES;
+          if (isStable && !recentlySaved) {
+            lastSeenSavedRef.current[name] = nowMs;
+
+            // ตั้งเวลา Cooldown 4 วินาที ให้ผู้ใช้อ่านผลก่อนสแกนต่อ
+            cooldownTimerRef.current = nowMs + 4000;
 
             const now = new Date();
             const formattedDateTime = now.toLocaleString('th-TH', {
@@ -271,14 +276,14 @@ export default function ScanScreen() {
             setScannedAt(formattedDateTime);
 
             speakResult(`ตรวจพบ ${topResult.class_name}`);
-            triggerAutoSave(topResult.class_name, guide.title, formattedDateTime, topResult.confidence.toString());
+            saveToHistory(topResult.class_name, guide.title, formattedDateTime);
           }
         } else {
           // หากเฟรมนี้ไม่เจอวัตถุ ให้เว้นระยะเล็กน้อยแล้วค่อยเคลียร์ เพื่อป้องกันกรอบกระพริบหลุดบ่อยเกินไป
           setDetectedBoxes([]);
           setScanResult(null);
           setDropOffLocation(null);
-          lastDetectedItemRef.current = null;
+          candidateRef.current = null;
         }
       }
     } catch (error) {
@@ -330,12 +335,6 @@ export default function ScanScreen() {
       <ScrollView contentContainerStyle={styles.scrollContainer} showsVerticalScrollIndicator={false}>
         <StatusBar barStyle="light-content" backgroundColor="#0f172a" />
 
-        <View style={styles.topBar}>
-          <TouchableOpacity style={styles.backButton} onPress={() => router.back()} activeOpacity={0.7}>
-            <Text style={styles.backButtonText}>⬅️ กลับหน้าหลัก</Text>
-          </TouchableOpacity>
-        </View>
-
         <View style={styles.header}>
           <View style={styles.statusBadgeRow}>
             <View style={styles.badgeContainer}>
@@ -344,7 +343,7 @@ export default function ScanScreen() {
             </View>
           </View>
           <Text style={styles.title}>Smart E-Waste</Text>
-          <Text style={styles.subtitle}>ระบบตรวจจับและแจ้งเตือนเข้า LINE อัตโนมัติ</Text>
+          <Text style={styles.subtitle}>ระบบตรวจจับและจำแนกขยะอัตโนมัติ</Text>
         </View>
 
         {/* Camera Container */}
@@ -430,13 +429,13 @@ export default function ScanScreen() {
 
                 <View style={styles.autoSavedBadge}>
                   <Text style={styles.autoSavedBadgeText}>
-                    ✅ บันทึกและส่งเข้า LINE สำเร็จ ({scannedAt || 'เมื่อสักครู่'})
+                    ✅ บันทึกลงประวัติแล้ว ({scannedAt || 'เมื่อสักครู่'})
                   </Text>
                 </View>
               </View>
             ) : (
               <Text style={styles.placeholderText}>
-                💡 นำขยะมาส่องหน้ากล้อง ระบบจะทำการตรวจจับ บันทึก และส่งเข้า LINE ให้อัตโนมัติทันที
+                💡 นำขยะมาส่องหน้ากล้อง ระบบจะทำการตรวจจับและบันทึกลงประวัติให้อัตโนมัติทันที
               </Text>
             )}
           </View>
@@ -497,16 +496,6 @@ const styles = StyleSheet.create({
     maxWidth: 400,
   },
   permissionIcon: { fontSize: 50, marginBottom: 15 },
-  topBar: { width: '100%', maxWidth: 500, flexDirection: 'row', marginTop: 10, marginBottom: 5 },
-  backButton: {
-    backgroundColor: '#1e293b',
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  backButtonText: { color: '#94a3b8', fontSize: 13, fontWeight: '600' },
   header: { alignItems: 'center', marginVertical: 15 },
   statusBadgeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
   badgeContainer: {
