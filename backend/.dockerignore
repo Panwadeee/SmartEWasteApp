@@ -11,5 +11,3 @@ node_modules/
 .gitignore
 .vscode/
 .idea/
-uploads/*
-!uploads/.gitkeep

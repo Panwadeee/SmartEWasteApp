@@ -1,12 +1,9 @@
 import os
 import io
 import time
-import json
-import base64
 import torch
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-from flask_sock import Sock
 from ultralytics import YOLO
 from PIL import Image, ImageOps
 
@@ -18,7 +15,6 @@ ALLOWED_EXTENSIONS = {'jpg', 'jpeg', 'png', 'webp', 'bmp'}
 torch.set_num_threads(2)
 
 app = Flask(__name__)
-sock = Sock(app)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -50,58 +46,17 @@ if os.path.exists(MODEL_PATH):
 else:
     print(f"❌ ไม่พบไฟล์โมเดลในพาธ {MODEL_PATH}")
 
-# 2. รายชื่อคลาสขยะอิเล็กทรอนิกส์ (119 คลาส)
-CLASS_NAMES = [
-    "เครื่องปรับอากาศ (Air Conditioner)", "ปั๊มลม (Air Pump)", "เครื่องขยายเสียง (Amplifier)",
-    "จอวิทยุรถยนต์แอนดรอยด์ (Android Car Radio)", "เสาอากาศ (Antenae)", "เครื่องใช้ไฟฟ้าทั่วไป (Appliances)",
-    "กระเป๋า (Bags)", "เครื่องชาร์จแบตเตอรี่ (Battery Charger)", "เครื่องปั่น (Blender)",
-    "หลอดไฟ (Bulb)", "สายชาร์จ (Cable Charger)", "เครื่องคิดเลข (Calculator)",
-    "กล้องถ่ายรูป (Camera)", "ตัวเก็บประจุ (Capacitator)", "เครื่องอ่านการ์ด (Card Reader)",
-    "พรม (Carpet)", "ถ่านกระดุม (Cell Battery)", "เบรกเกอร์วงจร (Circuit Breaker)",
-    "เครื่องชงกาแฟ (Coffee Maker)", "หม้อหุงต้ม (Cooking Pot)", "เครื่องเล่น DVD (DVD Player)",
-    "กล่องถอดรหัส/กล่องรับสัญญาณ (Decorder)", "หม้อทอดไร้น้ำมัน (Deep Fryer)", "ไดรฟ์เขียน DVD คอมพิวเตอร์ (Desktop DVD Writer)",
-    "เครื่องล้างจาน (Dish washer)", "เครื่องเล่นแผ่นดิสก์ (Disk Player)", "แท่นวางด็อกกิ้ง (Docking Station)",
-    "สายพ่วง/ปลั๊กสามตา (Extension)", "ฮาร์ดดิสก์พกพา (External Hard Drive)", "ถังดับเพลิง (Extinguisher)",
-    "พัดลม (Fan)", "เครื่องแฟกซ์ (Fax Machine)", "ไม้ตียุง (Fly Swatter)",
-    "ตู้เย็น (Fridge)", "เครื่องเล่นเกม (Gamer)", "ถังแก๊ส (Gas Cylinder)",
-    "แก้ว (Glass)", "พลาสติก HDPE (HDPE)", "เครื่องผสมอาหารแบบมือถือ (Hand Mixer)",
-    "หูฟังครอบหู (Headphone)", "เครื่องทำความร้อน (Heater)", "เครื่องเป่าลมร้อน (Hot Air gun)",
-    "ไอพอด/เครื่องเล่นเพลง (I Pods)", "โทรศัพท์ระบบ IP (IP Phone)", "สายอินเทอร์เน็ต (Internet Cables)",
-    "กาต้มน้ำไฟฟ้า (Kettle)", "คีย์บอร์ด (Keyboard)", "โคมไฟ (Lamps)",
-    "ตะเกียง (Lantern)", "โน้ตบุ๊ก (Laptop)", "แบตเตอรี่โน้ตบุ๊ก (Laptop battery)",
-    "กระเป๋า/เคสโน้ตบุ๊ก (Laptop case)", "โลหะ (Metals)", "ไมโครโฟน (Microphone)",
-    "ไมโครเวฟ (Microwave)", "แผงวงจรหลัก/เมนบอร์ด (Motherboard)", "มอเตอร์ (Motor)",
-    "เครื่องพ่นยา (Nebulizer Compressor)", "ตู้สาขาโทรศัพท์ (PBX)", "พลาสติก PET (PET)",
-    "จอยเกม PS (PS Pad Controls)", "ที่เจาะกระดาษ (Paperpunch)", "แผงกระจายสายแลน (Patch panel)",
-    "เครื่องถ่ายเอกสาร (Photo Copier)", "คีย์บอร์ดไฟฟ้า/เปียโน (Piano)", "กลองชุดดิจิทัลพกพา (Portable DIgital Drumset)",
-    "สายไฟเครื่องใช้ไฟฟ้า (Power Cord)", "พาวเวอร์ซัพพลาย (Power Supply Unit)", "เครื่องพิมพ์ (Printer)",
-    "แรมคอมพิวเตอร์ (RAM)", "หัวสายแลน RJ 45 (RJ 45)", "เราเตอร์ (Router)",
-    "จานดาวเทียม (Satelite Dish)", "เครื่องสแกนเนอร์ (Scanner)", "เครื่องทำลายเอกสาร (Shredder)",
-    "สมาร์ทวอทช์ (Smart Watch)", "หัวแร้งบัดกรี (Solder Gun)", "ปากกาสไตลัส (Stylus Pens)",
-    "ตลับหมึกโทนเนอร์ (Tonner Catridge)", "สายสัญญาณวิดีโอ/VGA/HDMI (Video Cables)", "อะแดปเตอร์แปลงไฟ (adapter)",
-    "สายไฟทั่วไป (cables)", "เครื่องเล่นเทปคาสเซ็ท (cassette deck)", "คอมพิวเตอร์ (computer)",
-    "ถ่านไฟฉาย/ถ่านแห้ง (dry cell batteries)", "หูฟังขนาดเล็ก/In-ear (earphones)", "เตารีด (iron box)",
-    "อะแดปเตอร์โน้ตบุ๊ก (laptopadapter)", "จอภาพ/มอนิเตอร์ (monitor)", "ขาตั้งจอภาพ (monitor stand)",
-    "เมาส์ (mouse)", "โทรศัพท์มือถือ (phone)", "พลาสติกทั่วไป (plastic)",
-    "ระบบไฟสำรอง (power backup)", "พาวเวอร์แบงค์ (power bank)", "อุปกรณ์ป้องกันส่วนบุคคล (ppe)",
-    "อุปกรณ์เสริมเครื่องพิมพ์ (printer accessories)", "ฐานเครื่องพิมพ์ (printer base)", "วิทยุ (radio)",
-    "รีโมทคอนโทรล (remote)", "ลูกกลิ้ง/แกนหมุน (rollers)", "เครื่องทำแซนด์วิช (sandwich maker)",
-    "เครื่องเซิร์ฟเวอร์ (server)", "ชุดยึดตู้เซิร์ฟเวอร์ (server mounting kits)", "เต้ารับ/ปลั๊กไฟ (socket)",
-    "ลำโพง (speaker)", "สวิตช์เครือข่าย (switch)", "เคสคอมพิวเตอร์/ตัวเครื่อง (system unit)",
-    "แท็บเล็ต (tablet)", "โทรทัศน์ (television)", "เครื่องปิ้งขนมปัง (toaster)",
-    "ผงหมึกพิมพ์ (toner)", "เครื่องเล่นแผ่นเสียง (turn table)", "เครื่องพิมพ์ดีด (typewritter)",
-    "เครื่องสำรองไฟ UPS (ups)", "เครื่องดูดฝุ่น (vacuum cleaner)", "บุหรี่ไฟฟ้า (vape)",
-    "วิทยุสื่อสาร VHF (vhf radio)", "ตู้กดน้ำดื่ม (water dispenser)"
-]
-
-# แปลงชื่อคลาสภาษาอังกฤษจากโมเดล -> "ชื่อไทย (English)" โดยจับคู่จากชื่อ ไม่ใช่ลำดับ
+# 2. ชื่อแสดงผลภาษาไทยของคลาสในโมเดล (จับคู่จากชื่อภาษาอังกฤษที่โมเดลส่งมา)
 THAI_NAME_BY_EN = {
-    name[name.rfind('(') + 1:-1].strip().lower(): name for name in CLASS_NAMES
-}
-THAI_NAME_BY_EN.update({
     "battery": "แบตเตอรี่/ถ่าน (battery)",
+    "bulb": "หลอดไฟ (Bulb)",
+    "cable charger": "สายชาร์จ (Cable Charger)",
+    "keyboard": "คีย์บอร์ด (Keyboard)",
+    "mouse": "เมาส์ (mouse)",
+    "phone": "โทรศัพท์มือถือ (phone)",
     "power strip": "ปลั๊กพ่วง/รางปลั๊กไฟ (power strip)",
-})
+    "remote": "รีโมทคอนโทรล (remote)",
+}
 
 def to_display_name(en_name: str) -> str:
     return THAI_NAME_BY_EN.get(en_name.strip().lower(), en_name)
@@ -144,56 +99,6 @@ def process_inference(image_bytes, imgsz=640, conf=0.15, iou=0.45):
     
     predictions = sorted(predictions, key=lambda x: x['confidence'], reverse=True)
     return predictions, img_w, img_h
-
-# =========================================================================
-# 🔌 WEBSOCKET ENDPOINT
-# =========================================================================
-@sock.route('/ws/predict')
-def ws_predict(ws):
-    print("🔌 WebSocket Client Connected!")
-    while True:
-        try:
-            data = ws.receive()
-            if data is None:
-                break
-
-            if isinstance(data, (bytes, bytearray)):
-                image_bytes = bytes(data)
-            elif isinstance(data, str):
-                if data.startswith('data:image'):
-                    base64_data = data.split(',', 1)[1]
-                    image_bytes = base64.b64decode(base64_data)
-                else:
-                    image_bytes = base64.b64decode(data)
-            else:
-                ws.send(json.dumps({"success": False, "error": "Unsupported data type"}))
-                continue
-
-            if len(image_bytes) > MAX_IMAGE_BYTES:
-                ws.send(json.dumps({"success": False, "error": "Image too large"}))
-                continue
-
-            start_t = time.time()
-            predictions, img_w, img_h = process_inference(image_bytes, imgsz=640, conf=0.15)
-            latency_ms = round((time.time() - start_t) * 1000, 1)
-
-            response = {
-                "success": True,
-                "results": predictions,
-                "image_width": img_w,
-                "image_height": img_h,
-                "latency_ms": latency_ms,
-                "timestamp": time.time()
-            }
-            ws.send(json.dumps(response))
-
-        except Exception as e:
-            print("⚠️ WS Frame Error:", e)
-            try:
-                ws.send(json.dumps({"success": False, "error": str(e)}))
-            except Exception:
-                break
-    print("🔌 WebSocket Client Disconnected")
 
 # =========================================================================
 # 🌐 HTTP ENDPOINTS

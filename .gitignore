@@ -35,9 +35,8 @@ yarn-error.*
 .env*
 .env*.local
 
-# backend runtime files
-/backend/uploads/*
-!/backend/uploads/.gitkeep
+# IDE
+.idea/
 
 # python cache
 __pycache__/

@@ -29,7 +29,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # 7. คัดลอกโค้ดและโมเดลทั้งหมดเข้ามา
 COPY . .
 
-# 8. เปิดพอร์ต 8000 (HTTP & WebSocket)
+# 8. เปิดพอร์ต 8000 (HTTP)
 EXPOSE 8000
 
 # 9. รัน Gunicorn ด้วย 1 Worker + 4 Threads

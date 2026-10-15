@@ -1,7 +1,6 @@
 # Flask & Web Server
 Flask>=3.0.0
 Flask-Cors>=4.0.0
-flask-sock>=0.7.0
 gunicorn>=22.0.0
 
 # AI Inference (YOLO)

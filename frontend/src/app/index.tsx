@@ -16,6 +16,8 @@ import {
   View,
 } from 'react-native';
 
+import { getWasteGuide, WasteGuide } from '@/constants/waste-guide';
+
 const STORAGE_KEY = '@ewaste_history_logs';
 
 // 🛡️ เงื่อนไขกันการบันทึกซ้ำ
@@ -34,12 +36,6 @@ interface ScanResult {
   confidence: string;
 }
 
-interface DropOffLocation {
-  text: string;
-  type: 'ewaste' | 'recycle' | 'general' | 'danger';
-  title: string;
-}
-
 interface HistoryItem {
   id: string;
   name: string;
@@ -53,7 +49,7 @@ export default function ScanScreen() {
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
 
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
-  const [dropOffLocation, setDropOffLocation] = useState<DropOffLocation | null>(null);
+  const [dropOffLocation, setDropOffLocation] = useState<WasteGuide | null>(null);
 
   const [detectedBoxes, setDetectedBoxes] = useState<DetectedBox[]>([]);
   const [imageSize, setImageSize] = useState<{ width: number; height: number }>({ width: 640, height: 480 });
@@ -159,23 +155,6 @@ export default function ScanScreen() {
     }
   };
 
-  const getDropOffGuide = (className: string): DropOffLocation => {
-    const nameLower = className.toLowerCase();
-    if (nameLower.match(/glass|แก้ว|metal|โลหะ|hdpe|pet|plastic|พลาสติกทั่วไป/i)) {
-      return { title: 'ขยะรีไซเคิล', text: 'ถังขยะรีไซเคิลสีเหลือง สามารถรวบรวมเพื่อนำไปขายหรือส่งต่อได้', type: 'recycle' };
-    }
-    if (nameLower.match(/carpet|พรม|bags|กระเป๋า|case|เคสโน้ตบุ๊ก|ppe|อุปกรณ์ป้องกัน/i)) {
-      return { title: 'ขยะทั่วไป', text: 'ถังขยะทั่วไปสีน้ำเงิน หรือจุดรวบรวมขยะชิ้นใหญ่ของชุมชน', type: 'general' };
-    }
-    if (nameLower.match(/battery|ถ่าน|power bank|พาวเวอร์แบงค์|vape|บุหรี่ไฟฟ้า|extinguisher|ถังดับเพลิง|cylinder|ถังแก๊ส/i)) {
-      return { title: 'ขยะอันตราย', text: 'ถังขยะอันตรายสีแดง ห้ามทิ้งรวมกับขยะทั่วไปเด็ดขาด', type: 'danger' };
-    }
-    if (nameLower.match(/bulb|หลอดไฟ|lamp|โคมไฟ|lantern|ตะเกียง/i)) {
-      return { title: 'ขยะอันตราย', text: 'ถังขยะอันตรายสีแดง แนะนำห่อกระดาษป้องกันหลอดแตก', type: 'danger' };
-    }
-    return { title: 'จุดทิ้ง E-Waste', text: 'จุดรับทิ้งขยะอิเล็กทรอนิกส์ หรือกล่อง E-Waste Box ตามศูนย์ไอที', type: 'ewaste' };
-  };
-
   const speakResult = async (textToSpeak: string) => {
     try {
       const isSpeaking = await Speech.isSpeakingAsync();
@@ -241,7 +220,7 @@ export default function ScanScreen() {
           setDetectedBoxes(results);
           setScanResult({ name: topResult.class_name, confidence: `${topResult.confidence}%` });
 
-          const guide = getDropOffGuide(topResult.class_name);
+          const guide = getWasteGuide(topResult.class_name);
           setDropOffLocation(guide);
 
           // 🛡️ ป้องกันการส่งซ้ำ
@@ -424,6 +403,12 @@ export default function ScanScreen() {
                     <Text style={[styles.dropOffText, { color: currentBoxStyle.text }]}>
                       {dropOffLocation.text}
                     </Text>
+
+                    {dropOffLocation.hazard && (
+                      <Text style={[styles.hazardText, { color: currentBoxStyle.text }]}>
+                        ☣️ สารอันตราย: {dropOffLocation.hazard}
+                      </Text>
+                    )}
                   </View>
                 )}
 
@@ -584,6 +569,7 @@ const styles = StyleSheet.create({
   dropOffIcon: { fontSize: 16, marginRight: 6 },
   dropOffHeader: { fontSize: 13, fontWeight: '700' },
   dropOffText: { fontSize: 13, lineHeight: 20, fontWeight: '500' },
+  hazardText: { fontSize: 13, lineHeight: 20, fontWeight: '700', marginTop: 6 },
   autoSavedBadge: {
     backgroundColor: 'rgba(52, 211, 153, 0.1)',
     marginTop: 12,
